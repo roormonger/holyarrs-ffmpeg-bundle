@@ -1,0 +1,79 @@
+name: Build FFmpeg
+
+# Run by hand. Give a release tag to publish the archives; leave it empty to
+# only build them.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag to publish, such as ffmpeg-8f210b5753-1
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux64, linuxarm64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build
+        run: bash build/ffmpeg.sh ${{ matrix.target }} dist
+
+      # ARM cannot be run here, so only the x86 build is tried.
+      - name: Check VMAF, HDR included
+        if: matrix.target == 'linux64'
+        run: |
+          mkdir try
+          tar -xJf dist/*.tar.xz -C try --strip-components=1
+          hdr="setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv,format=yuv420p10le"
+          src="testsrc2=size=1280x720:rate=24:duration=1"
+          LD_LIBRARY_PATH=try/lib try/bin/ffmpeg -hide_banner -nostdin \
+            -f lavfi -i "$src" -f lavfi -i "$src" \
+            -lavfi "[0:v]$hdr[a];[1:v]$hdr[b];[a][b]libvmaf=model=version=hdr_vmaf_v1.1.8_3d0h" \
+            -f null - 2>&1 | tee vmaf.log
+          grep -q "VMAF score: 100.000000" vmaf.log
+          LD_LIBRARY_PATH=try/lib try/bin/ffmpeg -hide_banner -encoders | grep -q hevc_nvenc
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.xz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*.tar.xz
+          compression-level: 0
+
+  release:
+    if: inputs.release != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          cd dist
+          sha256sum *.tar.xz > checksums.sha256
+          # Fails if the release exists, so published files are never replaced.
+          gh release create "$TAG" *.tar.xz checksums.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes "Built by the Build FFmpeg workflow from build/versions.env at $GITHUB_SHA."
