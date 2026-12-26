@@ -12,9 +12,9 @@ const Loader = "ld-linux-aarch64.so.1"
 const SystemDirs = "/usr/lib/aarch64-linux-gnu:/usr/lib64:/usr/lib"
 
 var (
-	// Archive is jellyfin-ffmpeg's own release file, unchanged: a tar.xz of
-	// ffmpeg and ffprobe.
-	//go:embed linux-arm64/jellyfin-ffmpeg_8.1.3-2_portable_linuxarm64-gpl.tar.xz
+	// Archive is this repository's own shared GPL build: a tar.xz with
+	// ffmpeg and ffprobe under bin/ and their libraries under lib/.
+	//go:embed linux-arm64/ffmpeg-N-130772-g8f210b5753-linuxarm64-gpl-shared.tar.xz
 	Archive []byte
 
 	//go:embed linux-arm64/libc6_2.41-12+deb13u6_arm64.deb
