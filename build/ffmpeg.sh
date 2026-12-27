@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds FFmpeg with BtbN's scripts and environment, swapping in older NVIDIA
-# headers. Needs Linux, git and Docker.
+# headers and leaving out what Media Toolbox has no use for. Less code means
+# fewer holes a video file can reach. Needs Linux, git and Docker.
 #
 #   bash build/ffmpeg.sh linux64|linuxarm64 <output folder>
 set -euo pipefail
@@ -29,9 +30,30 @@ grep -q "git checkout --detach $FFMPEG_COMMIT" "$work/scripts/build.sh" ||
 repo=ffmpeg-builds/ffmpeg-builds
 name=ghcr.io/$repo/$target-gpl-shared
 
+# Added after BtbN's own options, so these win. Decoders for files people keep
+# stay, as do the music encoders.
+leave_out=(
+	# libdvdcss, which breaks the copy protection of DVDs, comes with these.
+	libdvdread libdvdnav
+	# The plugin only reads and writes local files.
+	network openssl libcurl libssh libsrt librist libzmq
+	# No screen or sound card to reach. libavdevice stays, for its test sources.
+	ffplay sdl2 libxcb xlib libpulse openal
+	# Scripts and outside plugins, which can load other code.
+	avisynth vapoursynth frei0r lv2
+	# Encoders the plugin does not use. FFmpeg reads these formats itself, or
+	# through dav1d.
+	libaom librav1e libvvenc libkvazaar libxvid libtheora libvpx libtwolame
+	libopenh264 libxavs2 liboapv libwebp libsnappy
+	# Drawing text and pictures into video.
+	libass libfreetype fontconfig libharfbuzz libfribidi librsvg
+)
+flags=$(printf ' --disable-%s' "${leave_out[@]}")
+
 mkdir "$work/image"
 cat >"$work/image/Dockerfile" <<EOF
 FROM $name@$digest
+ENV FF_CONFIGURE="\$FF_CONFIGURE$flags"
 RUN rm -rf /opt/ffbuild/include/ffnvcodec /opt/ffbuild/lib/pkgconfig/ffnvcodec.pc \\
  && git clone https://github.com/FFmpeg/nv-codec-headers.git /tmp/nvcodec \\
  && git -C /tmp/nvcodec checkout --detach $NVCODEC_COMMIT \\

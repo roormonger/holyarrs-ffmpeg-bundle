@@ -30,7 +30,47 @@ jobs:
       - name: Build
         run: bash build/ffmpeg.sh ${{ matrix.target }} dist
 
+      # libdvdcss breaks the copy protection of DVDs, so no build may hold it.
+      - name: Check that the DVD libraries are left out
+        run: |
+          mkdir dvd
+          tar -xJf dist/*.tar.xz -C dvd --strip-components=1
+          if grep -ralE 'dvdcss|dvdread_|dvdnav_' dvd/bin dvd/lib; then
+            echo "a DVD library is in the build" >&2
+            exit 1
+          fi
+
       # ARM cannot be run here, so only the x86 build is tried.
+      - name: Check what the build holds
+        if: matrix.target == 'linux64'
+        run: |
+          mkdir has
+          tar -xJf dist/*.tar.xz -C has --strip-components=1
+          ff() { LD_LIBRARY_PATH=has/lib has/bin/ffmpeg -hide_banner -nostdin "$@"; }
+          ff -buildconf
+          ff -encoders > encoders.txt
+          ff -filters > filters.txt
+          ff -protocols > protocols.txt
+          bad=0
+          for e in libx264 libx265 libsvtav1 h264_nvenc hevc_nvenc av1_nvenc hevc_qsv aac ac3 eac3 flac alac libopus libmp3lame libvorbis; do
+            grep -qw "$e" encoders.txt || { echo "missing encoder $e" >&2; bad=1; }
+          done
+          for f in zscale tonemap libvmaf; do
+            grep -qw "$f" filters.txt || { echo "missing filter $f" >&2; bad=1; }
+          done
+          for p in http https tcp tls rtmp srt sftp; do
+            if grep -qE "^ +$p\$" protocols.txt; then echo "network protocol $p is in" >&2; bad=1; fi
+          done
+          test ! -e has/bin/ffplay || { echo "ffplay is in" >&2; bad=1; }
+          for v in libx264 libx265 libsvtav1; do
+            ff -v error -f lavfi -i testsrc2=size=320x240:rate=24:duration=1 -c:v "$v" -f matroska -y out.mkv || bad=1
+          done
+          for a in libmp3lame:mp3 libvorbis:ogg libopus:ogg flac:flac aac:adts; do
+            ff -v error -f lavfi -i sine=duration=1 -c:a "${a%:*}" -f "${a#*:}" -y out.audio &&
+              ff -v error -i out.audio -f null - || bad=1
+          done
+          du -sh has/lib has/bin
+          exit $bad
       - name: Check VMAF, HDR included
         if: matrix.target == 'linux64'
         run: |
