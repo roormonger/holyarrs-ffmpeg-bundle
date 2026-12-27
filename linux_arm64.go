@@ -1,3 +1,5 @@
+//go:build linux
+
 package bundle
 
 import _ "embed"
@@ -14,7 +16,7 @@ const SystemDirs = "/usr/lib/aarch64-linux-gnu:/usr/lib64:/usr/lib"
 var (
 	// Archive is this repository's own shared GPL build: a tar.xz with
 	// ffmpeg and ffprobe under bin/ and their libraries under lib/.
-	//go:embed linux-arm64/ffmpeg-N-130772-g8f210b5753-linuxarm64-gpl-shared.tar.xz
+	//go:embed linux-arm64/ffmpeg-N-130956-g65a7c554fe-linuxarm64-gpl-shared.tar.xz
 	Archive []byte
 
 	//go:embed linux-arm64/libc6_2.41-12+deb13u6_arm64.deb
