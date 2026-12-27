@@ -1,9 +1,9 @@
 MIT License
 
 This licence covers only the files written for this repository: the Go files,
-the build script, the workflow and the documents. It does not cover the FFmpeg
-archives or the Debian packages carried here, which keep their own licences,
-listed in SOURCES.md.
+the scripts in build/, the workflow and the documents. It does not cover the
+FFmpeg archives, the Debian packages or the licence texts carried here, which
+keep their own licences, listed in SOURCES.md.
 
 Copyright (c) 2026 roormonger
 
